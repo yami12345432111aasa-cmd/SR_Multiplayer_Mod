@@ -1,85 +1,97 @@
 name: Build mod
 
 on:
-push:
-workflow_dispatch:
+  push:
+  workflow_dispatch:
 
 jobs:
-build:
-runs-on: windows-latest
+  build:
+    runs-on: windows-latest
 
-steps:
-  - name: Descargar repositorio
-    uses: actions/checkout@v4
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
 
-  - name: Instalar .NET
-    uses: actions/setup-dotnet@v4
-    with:
-      dotnet-version: '8.0.x'
+      - name: Instalar .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
 
-  - name: Descomprimir proyecto
-    shell: pwsh
-    run: |
-      if (!(Test-Path "SlimeRancherMP-codigo.zip")) {
-        throw "No se encontró SlimeRancherMP-codigo.zip"
-      }
+      - name: Comprobar ZIP
+        shell: pwsh
+        run: |
+          if (!(Test-Path "SlimeRancherMP-codigo.zip")) {
+            throw "No se encontró SlimeRancherMP-codigo.zip"
+          }
 
-      Expand-Archive -LiteralPath "SlimeRancherMP-codigo.zip" -DestinationPath "extracted" -Force
+      - name: Descomprimir proyecto
+        shell: pwsh
+        run: |
+          Expand-Archive `
+            -LiteralPath "SlimeRancherMP-codigo.zip" `
+            -DestinationPath "extracted" `
+            -Force
 
-  - name: Encontrar proyecto y preparar librerías
-    shell: pwsh
-    run: |
-      $project = Get-ChildItem "extracted" -Filter "*.csproj" -Recurse | Select-Object -First 1
+      - name: Encontrar proyecto
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem "extracted" `
+            -Filter "*.csproj" -Recurse |
+            Select-Object -First 1
 
-      if (!$project) {
-        throw "No se encontró ningún archivo .csproj dentro del ZIP"
-      }
+          if (!$project) {
+            throw "No se encontró el archivo CSProj"
+          }
 
-      $projectDir = $project.Directory.FullName
+          $projectDir = $project.Directory.FullName
 
-      Write-Host "Proyecto encontrado: $($project.FullName)"
+          New-Item -ItemType Directory `
+            -Force "$projectDir/libs" | Out-Null
 
-      New-Item -ItemType Directory -Force "$projectDir/libs" | Out-Null
+          if (Test-Path "libs") {
+            Get-ChildItem "libs" -Filter "*.dll" |
+              Copy-Item -Destination "$projectDir/libs/" -Force
+          }
 
-      if (Test-Path "libs") {
-        Copy-Item "libs/*.dll" "$projectDir/libs/" -Force -ErrorAction SilentlyContinue
-      }
+          "PROJECT_FILE=$($project.FullName)" |
+            Out-File $env:GITHUB_ENV -Append
 
-      Write-Host "Carpeta del proyecto: $projectDir"
+          "PROJECT_DIR=$projectDir" |
+            Out-File $env:GITHUB_ENV -Append
 
-      "PROJECT_FILE=$($project.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-      "PROJECT_DIR=$projectDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: Compilar mod
+        shell: pwsh
+        run: |
+          dotnet build "$env:PROJECT_FILE" -c Release
 
-  - name: Compilar mod
-    shell: pwsh
-    run: |
-      dotnet build "$env:PROJECT_FILE" -c Release
+          if ($LASTEXITCODE -ne 0) {
+            throw "Error al compilar el mod"
+          }
 
-      if ($LASTEXITCODE -ne 0) {
-        throw "Falló la compilación del mod"
-      }
+      - name: Preparar DLL
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem "$env:PROJECT_DIR" `
+            -Filter "SlimeRancherMP.dll" -Recurse |
+            Where-Object {
+              $_.FullName -match '[\\/]bin[\\/]Release[\\/]'
+            } |
+            Select-Object -First 1
 
-  - name: Preparar DLL
-    shell: pwsh
-    run: |
-      $dll = Get-ChildItem "$env:PROJECT_DIR" -Filter "SlimeRancherMP.dll" -Recurse |
-        Where-Object { $_.FullName -match '[\\/]bin[\\/]Release[\\/]' } |
-        Select-Object -First 1
+          if (!$dll) {
+            throw "No se encontró SlimeRancherMP.dll"
+          }
 
-      if (!$dll) {
-        throw "No se encontró SlimeRancherMP.dll después de compilar"
-      }
+          $destination = "out/BepInEx/plugins/SlimeRancherMP"
 
-      $destination = "out/BepInEx/plugins/SlimeRancherMP"
+          New-Item -ItemType Directory `
+            -Force $destination | Out-Null
 
-      New-Item -ItemType Directory -Force $destination | Out-Null
+          Copy-Item $dll.FullName `
+            "$destination/SlimeRancherMP.dll"
 
-      Copy-Item $dll.FullName "$destination/SlimeRancherMP.dll"
-
-      Write-Host "DLL preparada correctamente"
-
-  - name: Publicar mod
-    uses: actions/upload-artifact@v4
-    with:
-      name: SlimeRancherMP
-      path: out/
+      - name: Publicar mod
+        uses: actions/upload-artifact@v4
+        with:
+          name: SlimeRancherMP
+          path: out/
