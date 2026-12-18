@@ -7,37 +7,79 @@ workflow_dispatch:
 jobs:
 build:
 runs-on: windows-latest
-defaults:
-run:
-shell: pwsh
 
 steps:
-  - uses: actions/checkout@v4
+  - name: Descargar repositorio
+    uses: actions/checkout@v4
 
-  - uses: actions/setup-dotnet@v4
+  - name: Instalar .NET
+    uses: actions/setup-dotnet@v4
     with:
       dotnet-version: '8.0.x'
 
-  - name: Descomprimir
+  - name: Descomprimir proyecto
+    shell: pwsh
     run: |
-      Expand-Archive -Path SlimeRancherMP-codigo.zip -DestinationPath . -Force
-      New-Item -ItemType Directory -Force SlimeRancherMP/libs | Out-Null
-      Copy-Item libs/*.dll SlimeRancherMP/libs/
+      if (!(Test-Path "SlimeRancherMP-codigo.zip")) {
+        throw "No se encontró SlimeRancherMP-codigo.zip"
+      }
 
-  - name: Comprobar archivos
+      Expand-Archive -LiteralPath "SlimeRancherMP-codigo.zip" -DestinationPath "extracted" -Force
+
+  - name: Encontrar proyecto y preparar librerías
+    shell: pwsh
     run: |
-      Get-ChildItem -Recurse -Filter *.csproj
-      Get-ChildItem SlimeRancherMP/libs
+      $project = Get-ChildItem "extracted" -Filter "*.csproj" -Recurse | Select-Object -First 1
 
-  - name: Compilar
-    run: dotnet build SlimeRancherMP/SlimeRancherMP.csproj -c Release
+      if (!$project) {
+        throw "No se encontró ningún archivo .csproj dentro del ZIP"
+      }
 
-  - name: Armar carpeta
+      $projectDir = $project.Directory.FullName
+
+      Write-Host "Proyecto encontrado: $($project.FullName)"
+
+      New-Item -ItemType Directory -Force "$projectDir/libs" | Out-Null
+
+      if (Test-Path "libs") {
+        Copy-Item "libs/*.dll" "$projectDir/libs/" -Force -ErrorAction SilentlyContinue
+      }
+
+      Write-Host "Carpeta del proyecto: $projectDir"
+
+      "PROJECT_FILE=$($project.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+      "PROJECT_DIR=$projectDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+  - name: Compilar mod
+    shell: pwsh
     run: |
-      New-Item -ItemType Directory -Force out/BepInEx/plugins/SlimeRancherMP | Out-Null
-      Copy-Item SlimeRancherMP/bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
+      dotnet build "$env:PROJECT_FILE" -c Release
 
-  - uses: actions/upload-artifact@v4
+      if ($LASTEXITCODE -ne 0) {
+        throw "Falló la compilación del mod"
+      }
+
+  - name: Preparar DLL
+    shell: pwsh
+    run: |
+      $dll = Get-ChildItem "$env:PROJECT_DIR" -Filter "SlimeRancherMP.dll" -Recurse |
+        Where-Object { $_.FullName -match '[\\/]bin[\\/]Release[\\/]' } |
+        Select-Object -First 1
+
+      if (!$dll) {
+        throw "No se encontró SlimeRancherMP.dll después de compilar"
+      }
+
+      $destination = "out/BepInEx/plugins/SlimeRancherMP"
+
+      New-Item -ItemType Directory -Force $destination | Out-Null
+
+      Copy-Item $dll.FullName "$destination/SlimeRancherMP.dll"
+
+      Write-Host "DLL preparada correctamente"
+
+  - name: Publicar mod
+    uses: actions/upload-artifact@v4
     with:
       name: SlimeRancherMP
-      path: out
+      path: out/
