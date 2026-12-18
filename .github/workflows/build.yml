@@ -1,37 +1,43 @@
 name: Build mod
 
 on:
-  push:
-  workflow_dispatch:
+push:
+workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - uses: actions/checkout@v4
+build:
+runs-on: windows-latest
+defaults:
+run:
+shell: pwsh
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
+steps:
+  - uses: actions/checkout@v4
 
-      - name: Descomprimir
-        run: |
-          Expand-Archive -Path SlimeRancherMP-codigo.zip -DestinationPath . -Force
-          New-Item -ItemType Directory -Force SlimeRancherMP/libs | Out-Null
-          Copy-Item libs/*.dll SlimeRancherMP/libs/
+  - uses: actions/setup-dotnet@v4
+    with:
+      dotnet-version: '8.0.x'
 
-      - name: Compilar
-  run: dotnet build SlimeRancherMP.csproj -c Release
-  
-      - name: Armar carpeta
-        run: |
-          New-Item -ItemType Directory -Force out/BepInEx/plugins/SlimeRancherMP | Out-Null
-          Copy-Item SlimeRancherMP/bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
+  - name: Descomprimir
+    run: |
+      Expand-Archive -Path SlimeRancherMP-codigo.zip -DestinationPath . -Force
+      New-Item -ItemType Directory -Force SlimeRancherMP/libs | Out-Null
+      Copy-Item libs/*.dll SlimeRancherMP/libs/
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SlimeRancherMP
-          path: out
+  - name: Comprobar archivos
+    run: |
+      Get-ChildItem -Recurse -Filter *.csproj
+      Get-ChildItem SlimeRancherMP/libs
+
+  - name: Compilar
+    run: dotnet build SlimeRancherMP/SlimeRancherMP.csproj -c Release
+
+  - name: Armar carpeta
+    run: |
+      New-Item -ItemType Directory -Force out/BepInEx/plugins/SlimeRancherMP | Out-Null
+      Copy-Item SlimeRancherMP/bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
+
+  - uses: actions/upload-artifact@v4
+    with:
+      name: SlimeRancherMP
+      path: out
