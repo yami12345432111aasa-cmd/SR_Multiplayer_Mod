@@ -7,6 +7,9 @@ on:
 jobs:
   build:
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
 
@@ -14,14 +17,19 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Compilar
-        run: dotnet build SlimeRancherMP.csproj -c Release
-
-      - name: Armar carpeta lista para copiar al juego
-        shell: bash
+      - name: Descomprimir
         run: |
-          mkdir -p out/BepInEx/plugins/SlimeRancherMP
-          cp bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
+          Expand-Archive -Path SlimeRancherMP-codigo.zip -DestinationPath . -Force
+          New-Item -ItemType Directory -Force SlimeRancherMP/libs | Out-Null
+          Copy-Item libs/*.dll SlimeRancherMP/libs/
+
+      - name: Compilar
+        run: dotnet build SlimeRancherMP/SlimeRancherMP.csproj -c Release
+
+      - name: Armar carpeta
+        run: |
+          New-Item -ItemType Directory -Force out/BepInEx/plugins/SlimeRancherMP | Out-Null
+          Copy-Item SlimeRancherMP/bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
 
       - uses: actions/upload-artifact@v4
         with:
