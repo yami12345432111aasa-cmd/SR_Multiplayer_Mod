@@ -24,8 +24,8 @@ jobs:
           Copy-Item libs/*.dll SlimeRancherMP/libs/
 
       - name: Compilar
-        run: dotnet build SlimeRancherMP/SlimeRancherMP.csproj -c Release
-
+  run: dotnet build SlimeRancherMP.csproj -c Release
+  
       - name: Armar carpeta
         run: |
           New-Item -ItemType Directory -Force out/BepInEx/plugins/SlimeRancherMP | Out-Null
