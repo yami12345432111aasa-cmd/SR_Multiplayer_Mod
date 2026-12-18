@@ -1,0 +1,29 @@
+name: Build mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Compilar
+        run: dotnet build SlimeRancherMP.csproj -c Release
+
+      - name: Armar carpeta lista para copiar al juego
+        shell: bash
+        run: |
+          mkdir -p out/BepInEx/plugins/SlimeRancherMP
+          cp bin/Release/net35/SlimeRancherMP.dll out/BepInEx/plugins/SlimeRancherMP/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SlimeRancherMP
+          path: out
